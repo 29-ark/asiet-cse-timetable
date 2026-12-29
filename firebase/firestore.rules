@@ -30,6 +30,11 @@ service cloud.firestore {
     match /users/{uid}/{kind}/{id} {
       allow read, write: if kind in ['terms', 'parts'] && active() && request.auth.uid == uid;
     }
+    // full staff names: people with an active account can read them, only admins can change them
+    match /shared/staff {
+      allow get: if active();
+      allow create, update: if admin() && request.resource.data.keys().hasOnly(['names']) && request.resource.data.names is map;
+    }
     // everything else is refused
   }
 }

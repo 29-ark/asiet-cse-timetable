@@ -56,7 +56,11 @@
     ui = Object.assign(ui, { cls: null, staff: null, sel: null, selUnit: null, lab: null, acls: null, mhrSem: null, sem: 'all' });
     recompute();
   }
-  function recompute() { C = T.ctx(S.data); V = T.validate(S.data, S.placements); }
+  // full staff names come from the database after sign-in; guests only ever have the codes
+  let names = null;
+  function putNames() { if (names) S.data.staff.forEach(s => { if (s.name !== s.code && !s.shared) return; if (names[s.code]) { s.name = names[s.code]; s.shared = true; } else { s.name = s.code; delete s.shared; } }); }
+  async function loadNames() { try { names = await AC.names(); return true; } catch (e) { console.error(e); return false; } }
+  function recompute() { putNames(); C = T.ctx(S.data); V = T.validate(S.data, S.placements); }
   function snap() { return JSON.stringify({ data: S.data, placements: S.placements, source: S.source }); }
   function commit(label) {
     hist.push(snap()); if (hist.length > 60) hist.shift(); fut = [];
@@ -166,7 +170,7 @@
     p.className = 'pill' + (n ? ' bad' : '');
     p.textContent = n ? `${n} problem${n === 1 ? '' : 's'} to fix` : 'No clashes';
     $('bUndo').disabled = !hist.length; $('bRedo').disabled = !fut.length;
-    const M = S.data.meta; $('sub').textContent = `${S.name} \u00b7 ${M.college || ''}`; $('hDept').textContent = M.dept || ''; $('fDept').textContent = (M.dept || '').replace(/^Department of /i, ''); $('fCol').textContent = M.college || ''; $('fTerm').textContent = S.name;
+    const M = S.data.meta; $('sub').textContent = M.college || ''; $('hDept').textContent = M.dept || ''; $('fDept').textContent = (M.dept || '').replace(/^Department of /i, ''); $('fCol').textContent = M.college || ''; $('fTerm').textContent = S.name;
   }
 
   // ---------------- routing ----------------
@@ -444,7 +448,7 @@
     }
     commit();
     const tgt = code ? s : {}; if (!code) d.staff.push(tgt);
-    const oldCode = s.code;
+    const oldCode = s.code; if (res.n !== s.name || res.c !== s.code) delete tgt.shared;
     Object.assign(tgt, { code: res.c, name: res.n, designation: res.des || undefined, dept: res.ext ? (res.dep || 'Other') : 'CSE', maxLoad: res.ext ? 0 : (res.m || d.settings.defaultMaxLoad || 24) });
     if (res.ext) tgt.external = true; else delete tgt.external;
     if (res.un.length) tgt.unavail = res.un; else delete tgt.unavail;
@@ -614,6 +618,7 @@
     $('alAct').addEventListener('click', () => activityDialog(c));
     $('alCopy').addEventListener('click', () => copyAllocation(c));
   }
+  const cellName = code => { const n = staffName(code); return n && !n.includes('(') ? n : code; }; // '(name not in sheet)' stays a code
   function staffName(code) { const s = C.staffByCode[code]; return s ? s.name.replace(/^(Dr|Ms|Mr|Mrs|Prof)\.?\s*/i, '') : ''; }
   async function allotDialog(c, courseCode, key) {
     const d = S.data; const k = d.courses.find(x => x.code === courseCode) || { code: courseCode, short: courseCode, name: courseCode, L: 0, T: 0, P: 0, R: 0, labBlock: 2, labs: 1 };
@@ -820,13 +825,13 @@
           if (ui.sel != null && items.some(x => x.idx === ui.sel)) cls_ += ' sel';
           if (ui.flash && items.some(x => ui.flash.includes(x.idx))) cls_ += ' hit';
           inner = items.map(x => {
-            const st = T.plStaff(x.r, x.pl).join(', ');
+            const st = T.plStaff(x.r, x.pl).map(cellName).join(', ');
             const rooms = (x.pl.rooms || []).join(', ');
             const who = kind === 'class' ? st : (T.shortClassList(data, x.r.classes) || (x.r.pool ? 'M/H/R' : ''));
             return `<div class="blk" data-x="${x.idx}"><b>${esc(x.r.label)}</b><small>${esc(who)}</small>${rooms && x.r.rooms ? `<small>${esc(rooms)}</small>` : ''}</div>`;
           }).join('<hr style="margin:2px 0;border:0;border-top:1px solid var(--line)">');
           if (items.some(x => x.pl.locked)) inner += '<span class="lock">LOCK</span>';
-          title = items.map(x => reqName(x.r) + ' (' + T.plStaff(x.r, x.pl).join(', ') + ')').join(' | ');
+          title = items.map(x => reqName(x.r) + ' (' + T.plStaff(x.r, x.pl).map(cellName).join(', ') + ')').join(' | ');
         } else {
           if (kind === 'class') { inner = filler ? esc(filler) : ''; if (filler) cls_ += ' filler'; }
         }
@@ -1520,10 +1525,12 @@
       if (!me) return refuse('This login has not been set up by an admin yet.');
       if (!me.active) return refuse('This account has been turned off. Ask your admin.');
       if (want === 'admin' && me.role !== 'admin') return refuse('That is not an admin account. Use User sign in.');
+      const named = await loadNames();
       entered = true; store = KEY + ':' + me.uid;
-      const mine = loadLocal(store); if (mine) { ST = mine; Object.values(ST.terms).forEach(t => enrich(t.data)); openTerm(ST.cur); }
+      const mine = loadLocal(store); if (mine) { ST = mine; Object.values(ST.terms).forEach(t => enrich(t.data)); }
+      openTerm(ST.cur);
       if (want === 'admin') location.hash = '#admin'; else if (want) location.hash = '#home';
-      enterApp(); await connectCloud(); offerOld();
+      enterApp(); if (!named) toast('Full staff names could not be loaded, so codes are shown', 5000); await connectCloud(); offerOld();
     } catch (e) { console.error(e); gate(AC.text(e), true); }
   }
   // work saved in this browser before there were logins
@@ -1569,12 +1576,26 @@
       <p class="muted">Guests have no account, so they are not counted.</p>
       <div class="row" style="margin:16px 0 10px"><input id="q" type="search" placeholder="Search name or email" value="${esc(ui.q)}" style="flex:1;min-width:200px" aria-label="Search users"><button type="button" class="pri" id="uAdd">Add user</button></div>
       <div class="scroll"><table class="dt stack"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last here</th><th>Added</th><th></th></tr></thead><tbody>${list.map(u => `<tr><td><b>${esc(u.name)}</b>${u.uid === AC.me.uid ? ' <span class="tag">You</span>' : ''}</td><td>${esc(u.email)}</td><td>${u.role === 'admin' ? 'Admin' : 'User'}</td><td>${u.active ? 'On' : '<span class="warnTxt">Off</span>'}</td><td>${when(u.lastSeen)}</td><td>${when(u.createdAt)}</td><td>${u.uid === AC.me.uid ? '' : `<div class="row" style="gap:6px"><button type="button" class="small" data-on="${esc(u.uid)}">${u.active ? 'Turn off' : 'Turn on'}</button><button type="button" class="small" data-role="${esc(u.uid)}">${u.role === 'admin' ? 'Make user' : 'Make admin'}</button><button type="button" class="small" data-mail="${esc(u.uid)}">Email password reset</button></div>`}</td></tr>`).join('') || '<tr><td colspan="7">No one matches.</td></tr>'}</tbody></table></div>`;
+    $('view').insertAdjacentHTML('beforeend', `<h3>Staff names</h3><p>${names ? `${Object.keys(names).length} full names are stored. Everyone who signs in sees them; guests see codes only.` : '<span class="warnTxt">The staff names could not be loaded.</span>'}</p><button type="button" id="nEdit">Edit staff names</button>`);
+    $('nEdit').addEventListener('click', editNames);
     const inp = $('q'); inp.addEventListener('input', () => { ui.q = inp.value; const at = inp.selectionStart; render(); const m = $('q'); m.focus(); m.setSelectionRange(at, at); });
     $('uAdd').addEventListener('click', addUser);
     const act = (sel, fn) => $('view').querySelectorAll('[' + sel + ']').forEach(b => b.addEventListener('click', async () => { const u = users.find(x => x.uid === b.getAttribute(sel)); try { const m = await fn(u); if (m) { toast(m, 4000); loadUsers(); } } catch (e) { toast(AC.text(e), 5000); } }));
     act('data-on', async u => { if (u.active && !await dialog('Turn off this account?', `<p>${esc(u.name)} will not be able to open or save timetables. Nothing is deleted, and you can turn it on again.</p>`, [{ label: 'Cancel', value: false }, { label: 'Turn off', value: true, pri: true }])) return; await AC.update(u.uid, { active: !u.active }); return u.name + (u.active ? ' is turned off' : ' is turned on'); });
     act('data-role', async u => { const up = u.role !== 'admin'; if (!await dialog(up ? 'Make admin?' : 'Remove admin rights?', up ? `<p>${esc(u.name)} will be able to add, change and turn off users.</p>` : `<p>${esc(u.name)} will become a normal user.</p>`, [{ label: 'Cancel', value: false }, { label: up ? 'Make admin' : 'Make user', value: true, pri: true }])) return; await AC.update(u.uid, { role: up ? 'admin' : 'user' }); return u.name + (up ? ' is now an admin' : ' is now a user'); });
     act('data-mail', async u => { if (!await dialog('Email a password reset?', `<p>Firebase will email a reset link to <b>${esc(u.email)}</b>.</p>`, [{ label: 'Cancel', value: false }, { label: 'Send email', value: true, pri: true }])) return; await AC.reset(u.email); return 'Reset email sent to ' + u.email; });
+  }
+  async function editNames() {
+    if (!await loadNames()) { toast('The staff names could not be loaded. Try again.', 5000); return; }
+    let text = [...new Set([...S.data.staff.map(s => s.code), ...Object.keys(names)])].map(c => c + ', ' + (names[c] || '')).join('\n'), err = '';
+    for (;;) {
+      const v = await dialog('Staff names', `<p class="muted">One person per line: code, full name. A line with no name shows the code.</p><textarea id="nT" rows="14" style="width:100%" spellcheck="false" aria-label="Staff names">${esc(text)}</textarea><p id="nErr" class="warnTxt" role="alert">${esc(err)}</p>`, [{ label: 'Cancel', value: null }, { label: 'Save', pri: true, value: () => {
+        const map = {}; let bad = '';
+        $('nT').value.split(/\r?\n/).forEach(l => { const m = l.trim().match(/^([^,\t]+)[,\t]?(.*)$/); if (!m) return; const c = m[1].trim().toUpperCase(), n = m[2].trim(); if (!/^[A-Z0-9._-]+$/.test(c) || n.length > 80) bad = bad || l.trim(); else if (n) map[c] = n; });
+        if (bad) { $('nErr').textContent = 'Check this line: ' + bad.slice(0, 60); return false; } return { map, text: $('nT').value }; } }]);
+      if (!v) return; text = v.text;
+      try { await AC.saveNames(v.map); names = v.map; recompute(); render(); toast('Staff names saved'); return; } catch (e) { console.error(e); err = AC.text(e); }
+    }
   }
   async function addUser() {
     let v = { name: '', email: '', role: 'user' }, err = '';

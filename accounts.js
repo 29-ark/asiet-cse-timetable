@@ -61,6 +61,9 @@
       catch (e) { await user.delete().catch(() => { }); throw e; }
       finally { await au.signOut().catch(() => { }); }
     },
+    // full staff names, { code: name }: readable only by people who are signed in
+    async names() { const sn = await db.doc('shared/staff').get(); return sn.exists ? sn.data().names || {} : {}; },
+    saveNames: names => db.doc('shared/staff').set({ names }),
     update: (uid, patch) => db.doc('profiles/' + uid).update(patch),
     async changePassword(cur, next) {
       const u = auth.currentUser;

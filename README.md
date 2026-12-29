@@ -1,6 +1,6 @@
 # Time Table Generator ASIET
 
-Staff appear by code only in this public copy.
+Staff appear by code only in these files; full names load after signing in.
 
 Runs fully on your computer. No internet needed (the Excel and PDF libraries are in lib/).
 
@@ -24,6 +24,7 @@ Option 2, local server (recommended, faster generation):
 - Admin: everything a user has, plus the Users page: add users, make admins, turn accounts on or off, email password resets, and see user counts.
 - The owner signs in on the Admin tab with Google. Other accounts use the email and password an admin gave them. A Google account without a record is turned away.
 - Logins run on Firebase (Authentication and Firestore). accounts.js talks to it; firebase/firestore.rules decides who may read or change what, so publish those rules in the Firebase console.
+- Full staff names are kept in Firestore (shared/staff). Signed-in people see them; guests see codes. Admins edit them under Users.
 - firebase-config.js set to null means no logins: work is saved in this browser only.
 - To publish: put the Firebase web config in firebase/config.public.js as `window.TT_FIREBASE = {...};`, then run `python tools/make_public.py FOLDER`. It replaces staff names with codes and stops if a name is left.
 
