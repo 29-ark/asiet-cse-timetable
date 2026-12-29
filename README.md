@@ -1,6 +1,6 @@
 # ASIET CSE timetable generator
 
-Staff appear by code only in this public copy. Load your own project file for full names; it stays in your browser.
+Staff appear by code only in this public copy.
 
 Runs fully on your computer. No internet needed (the Excel and PDF libraries are in lib/).
 
@@ -18,7 +18,16 @@ Option 2, local server (recommended, faster generation):
 - Arrow keys move around the grid, Enter selects.
 - Phones show one day at a time. Switch to Whole week above the timetable.
 
+## Logins (published site)
+- Guest: looks around and tries changes; nothing is saved.
+- User: own timetables, saved to their account. No one else can open them in the app, admins included.
+- Admin: everything a user has, plus the Users page: add users, make admins, turn accounts on or off, email password resets, and see user counts.
+- The owner signs in on the Admin tab with Google. Other accounts use the email and password an admin gave them. A Google account without a record is turned away.
+- Logins run on Firebase (Authentication and Firestore). accounts.js talks to it; firebase/firestore.rules decides who may read or change what, so publish those rules in the Firebase console.
+- firebase-config.js set to null means no logins: work is saved in this browser only.
+- To publish: put the Firebase web config in firebase/config.public.js as `window.TT_FIREBASE = {...};`, then run `python tools/make_public.py FOLDER`. It replaces staff names with codes and stops if a name is left.
+
 ## Notes
-- Your semesters are saved in this browser on this computer. Use Export and import > Project file (JSON) to back up or move them.
+- Without a login, your semesters are saved in this browser on this computer. Use Export and import > Project file (JSON) to back up or move them.
 - Exports download as normal browser downloads.
 - Files: index.html (page), app.js (screens), core.js (generator and clash check), exporters.js (Excel/PDF), assets/logo.svg (logo and tab icon), seed.js (Even 2026-27 department data), ktu.js (KTU 2024 CSE subject list), data/ (same data as JSON).

@@ -1,0 +1,35 @@
+rules_version = '2';
+// Paste into Firebase console > Firestore Database > Rules, then Publish.
+// The long id below is the owner: the User UID of the first admin (Authentication > Users).
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function owner() { return signedIn() && request.auth.uid == 'ld1K6CdR3oTAASaTrVa9JpAT6Lp1'; }
+    function mine() { return get(/databases/$(db)/documents/profiles/$(request.auth.uid)).data; }
+    function active() { return signedIn() && exists(/databases/$(db)/documents/profiles/$(request.auth.uid)) && mine().active == true; }
+    function admin() { return owner() || (active() && mine().role == 'admin'); }
+    function good(d) {
+      return d.keys().hasOnly(['name', 'email', 'role', 'active', 'createdAt', 'lastSeen'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.email is string && d.email.size() <= 200
+        && d.role in ['admin', 'user'] && d.active is bool;
+    }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    // who the users are: only admins can list, add or change them
+    match /profiles/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || admin());
+      allow list: if admin();
+      allow create: if admin() && good(request.resource.data) && request.resource.data.createdAt == request.time;
+      allow update: if (admin() && good(request.resource.data) && changed().hasOnly(['name', 'role', 'active'])
+                        && (uid != 'ld1K6CdR3oTAASaTrVa9JpAT6Lp1' || (request.resource.data.role == 'admin' && request.resource.data.active == true)))
+                    || (active() && request.auth.uid == uid && changed().hasOnly(['lastSeen']) && request.resource.data.lastSeen == request.time);
+      allow delete: if false;
+    }
+    // each person's timetables: only that person, while their account is on
+    match /users/{uid}/{kind}/{id} {
+      allow read, write: if kind in ['terms', 'parts'] && active() && request.auth.uid == uid;
+    }
+    // everything else is refused
+  }
+}

@@ -33,11 +33,18 @@
     const base = from ? T.clone(from) : enrich(T.clone(window.TT_SEED));
     return base;
   }
+  // where this person's work is kept in the browser: null for guests, whose changes are not kept
+  let store = KEY;
+  const AC = window.TTAccounts || { enabled: false, me: null };
+  const isAdmin = () => !!(AC.me && AC.me.role === 'admin' && AC.me.active);
+  let guest = false;
   function saveLocal() {
-    try { localStorage.setItem(KEY, JSON.stringify(ST)); } catch (e) { /* storage may be unavailable or full */ }
+    if (!store) return;
+    try { localStorage.setItem(store, JSON.stringify(ST)); } catch (e) { /* storage may be unavailable or full */ }
   }
-  function loadLocal() {
-    try { const s = localStorage.getItem(KEY); if (s) { const o = JSON.parse(s); if (o && o.terms && o.cur && o.terms[o.cur]) return o; } } catch (e) { }
+  function loadLocal(key) {
+    try { const s = localStorage.getItem(key || KEY); if (s) { const o = JSON.parse(s); if (o && o.terms && o.cur && o.terms[o.cur]) return o; } } catch (e) { }
+    if (key && key !== KEY) return null;
     try {
       const s = localStorage.getItem(KEY_OLD);
       if (s) { const o = JSON.parse(s); if (o && o.data && Array.isArray(o.placements)) { const t = seedTerm(); t.data = enrich(o.data); t.placements = o.placements; t.source = o.source || 'generated'; t.edited = true; t.updatedAt = Date.now(); return { terms: { [t.id]: t }, cur: t.id }; } }
@@ -60,9 +67,9 @@
   function undo() { if (!hist.length) return; fut.push(snap()); Object.assign(S, JSON.parse(hist.pop())); ui.sel = null; changed(); toast('Undone'); }
   function redo() { if (!fut.length) return; hist.push(snap()); Object.assign(S, JSON.parse(fut.pop())); ui.sel = null; changed(); toast('Redone'); }
 
-  // ---------------- saving to your Claude account (db) ----------------
+  // ---------------- saving to an account ----------------
   const PART = 180000;
-  function setCloud(state, msg) { cloud.state = state; cloud.msg = msg || ''; const el = $('sync'); if (el) { el.textContent = ({ local: 'Saved on this device', saving: 'Saving to your account\u2026', saved: 'Saved to your account', error: 'Saved on this device only', loading: 'Loading your saved semesters\u2026' })[state] || ''; el.title = cloud.msg; } }
+  function setCloud(state, msg) { cloud.state = state; cloud.msg = msg || ''; const el = $('sync'); if (el) { el.textContent = ({ local: guest ? 'Guest: changes are not saved' : 'Saved on this device', saving: 'Saving to your account\u2026', saved: 'Saved to your account', error: 'Saved on this device only', loading: 'Loading your saved semesters\u2026' })[state] || ''; el.title = cloud.msg; } }
   function queueCloud(id) { if (!cloud.db) return; cloud.queue.add(id); clearTimeout(cloud.timer); cloud.timer = setTimeout(flushCloud, 1500); }
   async function flushCloud() {
     if (!cloud.db || cloud.busy) { if (cloud.db) { clearTimeout(cloud.timer); cloud.timer = setTimeout(flushCloud, 1200); } return; }
@@ -99,13 +106,14 @@
   }
   async function connectCloud() {
     let db = null;
-    try { if (window.claude && typeof window.claude.use === 'function') db = await Promise.race([window.claude.use('db'), new Promise(r => setTimeout(() => r(null), 20000))]); } catch (e) { db = null; }
+    if (AC.enabled) { if (!AC.me) { setCloud('local'); return; } db = AC.db; }
+    else try { if (window.claude && typeof window.claude.use === 'function') db = await Promise.race([window.claude.use('db'), new Promise(r => setTimeout(() => r(null), 20000))]); } catch (e) { db = null; }
     if (!db) { setCloud('local'); return; }
     // each person's semesters are kept in their own private space
-    let uid = null;
-    try { const u = await window.claude.use('user'); uid = u && await u.id(); } catch (e) { uid = null; }
+    let uid = AC.enabled ? AC.me.uid : null;
+    if (!uid) try { const u = await window.claude.use('user'); uid = u && await u.id(); } catch (e) { uid = null; }
     if (!uid) { setCloud('local'); return; }
-    cloud.base = 'data/users/' + uid + '/lists/';
+    cloud.base = AC.enabled ? 'users/' + uid + '/' : 'data/users/' + uid + '/lists/';
     cloud.db = db; setCloud('loading');
     try {
       let snapq = null;
@@ -128,6 +136,7 @@
       if (changedOpen) { openTerm(ST.cur); render(); toast('Loaded your saved semesters'); } else render();
       setCloud(cloud.queue.size ? 'saving' : 'saved');
       if (cloud.queue.size) flushCloud();
+      cloud.empty = !snapq.docs.length;
     } catch (e) { console.error(e); setCloud('error', (e && (e.code || e.message)) || 'could not load'); }
   }
 
@@ -165,11 +174,11 @@
     home: ['home'],
     setup: ['semester', 'rooms', 'people', 'classes', 'subjects', 'allocation', 'rules', 'requirements'],
     tt: ['class', 'staff', 'labs'],
-    workload: ['workload'], check: ['check'], files: ['files']
+    workload: ['workload'], check: ['check'], files: ['files'], admin: ['admin']
   };
   const SUBNAMES = { semester: '1 Semester and bell', rooms: '2 Rooms and labs', people: '3 Staff', classes: '4 Classes', subjects: '5 Subjects', allocation: '6 Allocation', rules: '7 Rules and M/H/R', requirements: 'All requirements', class: 'Class timetable', staff: 'Staff timetable', labs: 'Lab use' };
-  const VIEWS = { home: viewHome, semester: viewSemester, rooms: viewRooms, people: viewPeople, classes: viewClasses, subjects: viewSubjects, allocation: viewAllocation, rules: viewRules, requirements: viewRequirements, class: viewClass, staff: viewStaff, labs: viewLabs, workload: viewWorkload, check: viewCheck, files: viewFiles, data: viewRequirements };
-  function route() { const h = (location.hash || '#home').slice(1); return VIEWS[h] ? (h === 'data' ? 'requirements' : h) : 'home'; }
+  const VIEWS = { home: viewHome, semester: viewSemester, rooms: viewRooms, people: viewPeople, classes: viewClasses, subjects: viewSubjects, allocation: viewAllocation, rules: viewRules, requirements: viewRequirements, class: viewClass, staff: viewStaff, labs: viewLabs, workload: viewWorkload, check: viewCheck, files: viewFiles, data: viewRequirements, admin: viewAdmin };
+  function route() { const h = (location.hash || '#home').slice(1); if (h === 'admin' && !isAdmin()) return 'home'; return VIEWS[h] ? (h === 'data' ? 'requirements' : h) : 'home'; }
   function sectionOf(r) { return Object.keys(SECTIONS).find(k => SECTIONS[k].includes(r)) || 'home'; }
   let lastView = '';
   function render() {
@@ -256,7 +265,7 @@
     if (ov.length) html += `<div class="banner">${esc(ov.map(c => c.name).join(', '))} ${ov.length === 1 ? 'has' : 'have'} more hours than free periods. Remove hours under Allocation or add periods under Semester.</div>`;
     html += `<h3>Semesters</h3><div class="scroll"><table class="dt stack"><thead><tr><th>Semester</th><th>Classes</th><th>Last change</th><th></th></tr></thead><tbody>${terms.map(t => `<tr><td><b>${esc(t.name)}</b>${t.id === S.id ? ' <span class="tag">Open</span>' : ''}</td><td>${t.data.classes.length}</td><td>${t.updatedAt ? esc(new Date(t.updatedAt).toLocaleString()) : 'From your sheets'}</td><td class="row" style="gap:6px">${t.id === S.id ? '' : `<button type="button" class="small" data-open="${esc(t.id)}">Open</button>`}<button type="button" class="small" data-ren="${esc(t.id)}">Rename</button><button type="button" class="small" data-dup="${esc(t.id)}">Copy</button>${terms.length > 1 ? `<button type="button" class="small" data-del="${esc(t.id)}">Delete</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
     $('view').innerHTML = html;
-    const si = $('syncInfo'); if (si) si.textContent = ({ local: 'Your work is saved in this browser.', saving: 'Saving to your Claude account\u2026', saved: 'Your work is saved to your Claude account, so it opens on your phone and computer.', error: 'Saved in this browser. Saving to your account did not work this time' + (cloud.msg ? ' (' + cloud.msg + ')' : '') + '.', loading: 'Loading your saved semesters\u2026' })[cloud.state];
+    const si = $('syncInfo'); if (si) si.textContent = ({ local: guest ? 'You are a guest. Try anything; your changes are gone when you close or reload the page.' : 'Your work is saved in this browser.', saving: 'Saving to your account\u2026', saved: 'Your work is saved to your account, so it opens on your phone and computer.', error: 'Saved in this browser. Saving to your account did not work this time' + (cloud.msg ? ' (' + cloud.msg + ')' : '') + '.', loading: 'Loading your saved semesters\u2026' })[cloud.state];
     $('hNew').addEventListener('click', newSemesterWizard);
     $('hGen').addEventListener('click', () => generate(false));
     $('view').querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => { openTerm(b.dataset.open); saveLocal(); render(); toast('Opened ' + S.name); }));
@@ -1427,7 +1436,7 @@
     d.reqs.forEach(r => r.classes.forEach(id => { const c = C.classById[id]; if (!c) return; const k = d.courses.find(x => x.code === r.course);
       out.push({ t: r.label, k: 'Subject', s: c.name + (r.staff && r.staff.length ? ' \u00b7 ' + r.staff.join(', ') : ''), x: [r.course, r.title, k && (k.title || k.name)].join(' '), run: () => {
         const at = S.placements.map((p, i) => p.req === r.id ? i : -1).filter(i => i >= 0); ui.cls = id; showBlocks(at); go('class'); if (!at.length) toast(r.label + ' is not placed yet'); } }); }));
-    Object.values(SECTIONS).flat().forEach(k => out.push({ t: (SUBNAMES[k] || { home: 'Home', workload: 'Workload', check: 'Clash check', files: 'Export and import' }[k]).replace(/^\d+ /, ''), k: 'Page', s: '', run: () => go(k) }));
+    Object.values(SECTIONS).flat().filter(k => k !== 'admin' || isAdmin()).forEach(k => out.push({ t: (SUBNAMES[k] || { home: 'Home', workload: 'Workload', check: 'Clash check', files: 'Export and import', admin: 'Users' }[k]).replace(/^\d+ /, ''), k: 'Page', s: '', run: () => go(k) }));
     return out;
   }
   function searchDraw() {
@@ -1444,7 +1453,7 @@
     if (found.length) $('findQ').setAttribute('aria-activedescendant', 'fo' + foundAt); else $('findQ').removeAttribute('aria-activedescendant');
   }
   function searchPick(i) { const o = found[i]; if (!o) return; $('find').close(); ui.sel = null; ui.selUnit = null; o.run(); }
-  function openSearch() { if (document.querySelector('dialog[open]') || $('busy').classList.contains('on')) return; dragCancel(); searchDraw.items = searchItems(); $('findQ').value = ''; $('find').showModal(); searchDraw(); $('findQ').focus(); }
+  function openSearch() { if (gated() || document.querySelector('dialog[open]') || $('busy').classList.contains('on')) return; dragCancel(); searchDraw.items = searchItems(); $('findQ').value = ''; $('find').showModal(); searchDraw(); $('findQ').focus(); }
   function bindSearch() {
     $('bFind').addEventListener('click', openSearch);
     $('findQ').addEventListener('input', searchDraw);
@@ -1461,10 +1470,121 @@
     });
   }
 
+  // ---------------- signing in ----------------
+  const gated = () => document.body.classList.contains('gated');
+  let tab = 'user', entered = false;
+  function gate(msg, bad) {
+    document.body.className = 'gated';
+    document.querySelectorAll('#gate [data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === tab));
+    const g = tab === 'guest'; $('gForm').hidden = g; $('gGuest').hidden = !g;
+    $('gGoogle').hidden = tab !== 'admin';
+    $('gTitle').textContent = { user: 'User sign in', admin: 'Admin sign in', guest: 'Look around as a guest' }[tab];
+    $('gHint').textContent = { user: 'Your timetables are kept in your own account. Your admin gives you the login.', admin: 'For the people who add and manage users.', guest: '' }[tab];
+    $('gMsg').textContent = msg || ''; $('gMsg').className = bad ? 'warnTxt' : 'muted';
+  }
+  async function refuse(msg) { sessionStorage.setItem('tt-msg', msg); await AC.signOut(); } // onUser(null) then shows the message
+  function bindGate() {
+    document.querySelectorAll('#gate [data-tab]').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; gate(); }));
+    $('gForm').addEventListener('submit', async e => {
+      e.preventDefault(); const b = $('gGo'); b.disabled = true; gate('Signing in\u2026');
+      sessionStorage.setItem('tt-tab', tab);
+      try { await AC.signIn($('gEmail').value, $('gPass').value, $('gKeep').checked); $('gPass').value = ''; }
+      catch (err) { sessionStorage.removeItem('tt-tab'); gate(AC.text(err), true); } finally { b.disabled = false; }
+    });
+    $('gGoogle').addEventListener('click', async () => {
+      const b = $('gGoogle'); b.disabled = true; gate('Choose your account in the Google window\u2026'); sessionStorage.setItem('tt-tab', tab);
+      try { await AC.google($('gKeep').checked); } catch (err) { sessionStorage.removeItem('tt-tab'); gate(AC.text(err), true); } finally { b.disabled = false; }
+    });
+    $('gForgot').addEventListener('click', async () => {
+      const m = $('gEmail').value.trim(); if (!m) { gate('Type your email first, then choose Forgot password.', true); $('gEmail').focus(); return; }
+      try { await AC.reset(m); gate('If that email has a login, a reset link is on its way. Check the spam folder too.'); } catch (err) { gate(AC.text(err), true); }
+    });
+    $('gEnter').addEventListener('click', () => { try { sessionStorage.setItem('tt-guest', '1'); } catch (e) { } enterGuest(); });
+    $('bAcc').addEventListener('click', accountDialog);
+  }
+  function enterApp() { document.body.className = ''; $('bAcc').textContent = guest ? 'Guest' : AC.me.name; $('navAdmin').hidden = !isAdmin(); $('fSave').textContent = guest ? 'Guest visit: changes are not saved.' : 'Your work is saved to your account.'; setCloud('local'); render(); }
+  function enterGuest() { if (entered) return; entered = true; guest = true; store = null; enterApp(); }
+  async function onUser(u) {
+    if (entered) { if (!u || !AC.me || u.uid !== AC.me.uid) location.reload(); return; } // signed out or changed in another tab
+    if (!u) {
+      if (sessionStorage.getItem('tt-guest')) return enterGuest();
+      const m = sessionStorage.getItem('tt-msg'); sessionStorage.removeItem('tt-msg'); return gate(m, !!m);
+    }
+    try {
+      const want = sessionStorage.getItem('tt-tab'); sessionStorage.removeItem('tt-tab'); sessionStorage.removeItem('tt-guest');
+      const me = await AC.loadMe(u);
+      if (!me) return refuse('This login has not been set up by an admin yet.');
+      if (!me.active) return refuse('This account has been turned off. Ask your admin.');
+      if (want === 'admin' && me.role !== 'admin') return refuse('That is not an admin account. Use User sign in.');
+      entered = true; store = KEY + ':' + me.uid;
+      const mine = loadLocal(store); if (mine) { ST = mine; Object.values(ST.terms).forEach(t => enrich(t.data)); openTerm(ST.cur); }
+      if (want === 'admin') location.hash = '#admin'; else if (want) location.hash = '#home';
+      enterApp(); await connectCloud(); offerOld();
+    } catch (e) { console.error(e); gate(AC.text(e), true); }
+  }
+  // work saved in this browser before there were logins
+  async function offerOld() {
+    const flag = KEY + ':asked:' + AC.me.uid; let old = null;
+    try { if (!cloud.empty || localStorage.getItem(flag)) return; old = loadLocal(); } catch (e) { return; }
+    const list = old ? Object.values(old.terms).filter(t => t.edited && t.data && t.data.reqs) : []; if (!list.length) return;
+    const ok = await dialog('Bring in your earlier work?', `<p>This browser has timetables saved before logins were added: <b>${esc(list.map(t => t.name).join(', '))}</b>.</p><p>Copy them to your account? If someone else made them on this computer, choose No.</p>`, [{ label: 'No', value: false }, { label: 'Copy to my account', value: true, pri: true }]);
+    if (ok == null) return; localStorage.setItem(flag, '1'); if (!ok) return;
+    list.forEach(t => { enrich(t.data); t.updatedAt = Date.now(); ST.terms[t.id] = t; queueCloud(t.id); });
+    openTerm(list.some(t => t.id === old.cur) ? old.cur : list[0].id); saveLocal(); render(); toast('Copied to your account');
+  }
+  async function signOut() {
+    if (guest) { sessionStorage.removeItem('tt-guest'); location.reload(); return; }
+    if (cloud.queue.size || cloud.busy) {
+      setCloud('saving'); const end = Date.now() + 10000; clearTimeout(cloud.timer);
+      while ((cloud.queue.size || cloud.busy) && Date.now() < end) { if (!cloud.busy) flushCloud(); await new Promise(r => setTimeout(r, 200)); }
+    }
+    const left = cloud.queue.size || cloud.busy || cloud.state === 'error';
+    if (left && !await dialog('Some changes are not saved online', '<p>They are kept in this browser and will be saved the next time you sign in here.</p>', [{ label: 'Stay signed in', value: false }, { label: 'Sign out anyway', value: true, pri: true }])) return;
+    entered = false; if (!left) localStorage.removeItem(store); // leave nothing behind on a shared computer
+    store = null; await AC.signOut(); location.hash = ''; location.reload();
+  }
+  async function accountDialog() {
+    if (guest) { const v = await dialog('Guest visit', '<p>You can try everything, but changes are not saved. Sign in to keep your work.</p>', [{ label: 'Close', value: null }, { label: 'Sign in', value: 'out', pri: true }]); if (v) signOut(); return; }
+    const v = await dialog(AC.me.name, `<p>${esc(AC.me.email)}</p><p><span class="tag">${AC.me.role === 'admin' ? 'Admin' : 'User'}</span></p>`, [{ label: 'Close', value: null }, ...(AC.hasPassword() ? [{ label: 'Change password', value: 'pw' }] : []), { label: 'Sign out', value: 'out', pri: true }]);
+    if (v === 'out') signOut();
+    if (v === 'pw') {
+      const x = await dialog('Change password', `<div class="form"><label class="full">Current password<input id="pwC" type="password" autocomplete="current-password"></label><label class="full">New password, at least 8 characters<input id="pwN" type="password" autocomplete="new-password"></label></div><p id="pwE" class="warnTxt" role="alert"></p>`, [{ label: 'Cancel', value: null }, { label: 'Change', pri: true, value: () => { if ($('pwN').value.length < 8) { $('pwE').textContent = 'Use at least 8 characters.'; return false; } return [$('pwC').value, $('pwN').value]; } }]);
+      if (x) try { await AC.changePassword(x[0], x[1]); toast('Password changed'); } catch (e) { toast(AC.text(e), 5000); }
+    }
+  }
+
+  // ---------------- users (admin) ----------------
+  let users = null, usersErr = '';
+  async function loadUsers() { try { users = await AC.list(); usersErr = ''; } catch (e) { usersErr = AC.text(e); } if (route() === 'admin') render(); }
+  function viewAdmin() {
+    if (!users) { $('view').innerHTML = `<h2>Users</h2><p>${usersErr ? `<span class="warnTxt">${esc(usersErr)}</span> <button type="button" id="uRetry">Try again</button>` : 'Loading users\u2026'}</p>`; if (usersErr) $('uRetry').addEventListener('click', () => { usersErr = ''; render(); }); else loadUsers(); return; }
+    const week = Date.now() - 7 * 864e5, n = f => users.filter(f).length, when = t => t ? new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Never';
+    const tiles = [['Total accounts', users.length], ['Users', n(u => u.role === 'user')], ['Admins', n(u => u.role === 'admin')], ['Turned off', n(u => !u.active)], ['Here in the last 7 days', n(u => u.lastSeen > week)], ['Never signed in', n(u => !u.lastSeen)]];
+    const q = ui.q.toLowerCase().trim(), list = users.filter(u => !q || (u.name + ' ' + u.email).toLowerCase().includes(q));
+    $('view').innerHTML = `<h2>Users</h2><div class="cards">${tiles.map(t => `<div class="stat"><b>${t[1]}</b>${t[0]}</div>`).join('')}</div>
+      <p class="muted">Guests have no account, so they are not counted.</p>
+      <div class="row" style="margin:16px 0 10px"><input id="q" type="search" placeholder="Search name or email" value="${esc(ui.q)}" style="flex:1;min-width:200px" aria-label="Search users"><button type="button" class="pri" id="uAdd">Add user</button></div>
+      <div class="scroll"><table class="dt stack"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last here</th><th>Added</th><th></th></tr></thead><tbody>${list.map(u => `<tr><td><b>${esc(u.name)}</b>${u.uid === AC.me.uid ? ' <span class="tag">You</span>' : ''}</td><td>${esc(u.email)}</td><td>${u.role === 'admin' ? 'Admin' : 'User'}</td><td>${u.active ? 'On' : '<span class="warnTxt">Off</span>'}</td><td>${when(u.lastSeen)}</td><td>${when(u.createdAt)}</td><td>${u.uid === AC.me.uid ? '' : `<div class="row" style="gap:6px"><button type="button" class="small" data-on="${esc(u.uid)}">${u.active ? 'Turn off' : 'Turn on'}</button><button type="button" class="small" data-role="${esc(u.uid)}">${u.role === 'admin' ? 'Make user' : 'Make admin'}</button><button type="button" class="small" data-mail="${esc(u.uid)}">Email password reset</button></div>`}</td></tr>`).join('') || '<tr><td colspan="7">No one matches.</td></tr>'}</tbody></table></div>`;
+    const inp = $('q'); inp.addEventListener('input', () => { ui.q = inp.value; const at = inp.selectionStart; render(); const m = $('q'); m.focus(); m.setSelectionRange(at, at); });
+    $('uAdd').addEventListener('click', addUser);
+    const act = (sel, fn) => $('view').querySelectorAll('[' + sel + ']').forEach(b => b.addEventListener('click', async () => { const u = users.find(x => x.uid === b.getAttribute(sel)); try { const m = await fn(u); if (m) { toast(m, 4000); loadUsers(); } } catch (e) { toast(AC.text(e), 5000); } }));
+    act('data-on', async u => { if (u.active && !await dialog('Turn off this account?', `<p>${esc(u.name)} will not be able to open or save timetables. Nothing is deleted, and you can turn it on again.</p>`, [{ label: 'Cancel', value: false }, { label: 'Turn off', value: true, pri: true }])) return; await AC.update(u.uid, { active: !u.active }); return u.name + (u.active ? ' is turned off' : ' is turned on'); });
+    act('data-role', async u => { const up = u.role !== 'admin'; if (!await dialog(up ? 'Make admin?' : 'Remove admin rights?', up ? `<p>${esc(u.name)} will be able to add, change and turn off users.</p>` : `<p>${esc(u.name)} will become a normal user.</p>`, [{ label: 'Cancel', value: false }, { label: up ? 'Make admin' : 'Make user', value: true, pri: true }])) return; await AC.update(u.uid, { role: up ? 'admin' : 'user' }); return u.name + (up ? ' is now an admin' : ' is now a user'); });
+    act('data-mail', async u => { if (!await dialog('Email a password reset?', `<p>Firebase will email a reset link to <b>${esc(u.email)}</b>.</p>`, [{ label: 'Cancel', value: false }, { label: 'Send email', value: true, pri: true }])) return; await AC.reset(u.email); return 'Reset email sent to ' + u.email; });
+  }
+  async function addUser() {
+    let v = { name: '', email: '', role: 'user' }, err = '';
+    for (;;) {
+      const x = await dialog('Add user', `<div class="form"><label>Name<input id="uN" value="${esc(v.name)}" maxlength="80" autocomplete="off"></label><label>Email<input id="uE" type="email" value="${esc(v.email)}" autocomplete="off"></label><label>Starting password, at least 8 characters<input id="uP" type="text" autocomplete="off" spellcheck="false"></label><label>Role<select id="uR"><option value="user">User</option><option value="admin"${v.role === 'admin' ? ' selected' : ''}>Admin</option></select></label></div><p class="muted">Give the person this password yourself. They can change it after signing in.</p><p id="uErr" class="warnTxt" role="alert">${esc(err)}</p>`, [{ label: 'Cancel', value: null }, { label: 'Add user', pri: true, value: () => { const o = { name: $('uN').value.trim(), email: $('uE').value.trim(), password: $('uP').value, role: $('uR').value }; const bad = !o.name ? 'Type a name.' : !/^\S+@\S+\.\S+$/.test(o.email) ? 'Type a full email address.' : o.password.length < 8 ? 'The password needs at least 8 characters.' : ''; if (bad) { $('uErr').textContent = bad; return false; } return o; } }]);
+      if (!x) return; v = x;
+      try { await AC.create(x); toast(x.name + ' can now sign in', 4000); loadUsers(); return; } catch (e) { console.error(e); err = AC.text(e); }
+    }
+  }
+
   // ---------------- boot ----------------
   function start(hotData) {
     try {
-      ST = (hotData && hotData.terms && hotData.cur && hotData.terms[hotData.cur]) ? hotData : loadLocal();
+      ST = (hotData && hotData.terms && hotData.cur && hotData.terms[hotData.cur]) ? hotData : AC.enabled ? null : loadLocal();
       if (!ST) { const t = seedTerm(); ST = { terms: { [t.id]: t }, cur: t.id }; }
       Object.values(ST.terms).forEach(t => { if (!t.data || !t.data.reqs || !t.data.settings) delete ST.terms[t.id]; else enrich(t.data); });
       if (!ST.terms[ST.cur]) { const ids = Object.keys(ST.terms); if (!ids.length) { const t = seedTerm(); ST.terms[t.id] = t; } ST.cur = Object.keys(ST.terms)[0]; }
@@ -1474,8 +1594,9 @@
     $('bFix').addEventListener('click', () => generate(true));
     bindDrag(); bindSearch(); document.addEventListener('keydown', gridKeys);
     $('bUndo').addEventListener('click', undo); $('bRedo').addEventListener('click', redo);
-    document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); } if (e.key === 'Escape') dragCancel(); if (e.key === 'Escape' && (ui.sel != null || ui.selUnit)) { ui.sel = null; ui.selUnit = null; render(); } });
+    document.addEventListener('keydown', e => { if (gated()) return; if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); } if (e.key === 'Escape') dragCancel(); if (e.key === 'Escape' && (ui.sel != null || ui.selUnit)) { ui.sel = null; ui.selUnit = null; render(); } });
     try { window.claude && window.claude.hot && window.claude.hot.snapshot(() => ST); } catch (e) { }
+    if (AC.enabled) { bindGate(); render(); AC.init(onUser).catch(e => { console.error(e); gate('Sign-in could not load. Check your internet and reload. You can still look around as a guest.', true); }); return; }
     setCloud('local');
     render();
     connectCloud();

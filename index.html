@@ -181,10 +181,22 @@ kbd{font:inherit;font-size:12px;font-weight:500;color:var(--mute);margin-left:6p
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media print{header,footer,.bar,nav,.noprint{display:none!important}}
+/* sign-in */
+body:not(.gated) #gate,body.wait #gate form,[hidden]{display:none!important}
+body.gated :is(nav,.bar,main,#pill,#bAcc,.fgrid>div:not(.brand),.fend){display:none}
+#gate{flex:1;display:grid;place-items:center;padding:36px 16px;background:var(--plane2)}
+.gcard{width:100%;max-width:440px;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:22px}
+.gcard h2{margin:16px 0 4px}.gcard form{display:grid;gap:14px;margin-top:14px}.gcard form label:not(.ck){display:grid;gap:4px}.gcard .pri{width:100%}.gcard .ck{align-items:center}.gcard .ck input{min-height:0;margin:0}
+.gcard p{margin:0 0 10px}#gMsg{margin:14px 0 0}#gMsg:empty,#bAcc:empty{display:none}
+.hr{display:flex;align-items:center;gap:10px}
+#bAcc{background:transparent;color:inherit;border-color:#ffffff66;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#bAcc:hover{background:#ffffff1f}
+@media(max-width:600px){.hr{flex-direction:column;align-items:flex-end;gap:6px;flex:none}#bAcc{min-height:36px;padding:4px 10px;font-size:13px;max-width:120px}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
+<script src="firebase-config.js"></script>
+<script>if(window.TT_FIREBASE)document.body.className='gated wait'</script>
 <header>
   <div class="wrap">
     <div class="top">
@@ -193,7 +205,7 @@ kbd{font:inherit;font-size:12px;font-weight:500;color:var(--mute);margin-left:6p
         <div><h1>CSE Timetable Generator</h1>
         <p id="sub">Adi Shankara Institute of Engineering and Technology, Kalady &middot; KTU &middot; Even semester 2026-27</p></div>
       </a>
-      <span id="pill" class="pill" role="status" aria-live="polite">Loading&hellip;</span>
+      <div class="hr"><span id="pill" class="pill" role="status" aria-live="polite">Loading&hellip;</span><button type="button" id="bAcc" aria-haspopup="dialog"></button></div>
     </div>
     <nav id="nav" aria-label="Sections">
       <a href="#home" data-sec="home">Home</a>
@@ -202,10 +214,22 @@ kbd{font:inherit;font-size:12px;font-weight:500;color:var(--mute);margin-left:6p
       <a href="#workload" data-sec="workload">Workload</a>
       <a href="#check" data-sec="check">Clash check</a>
       <a href="#files" data-sec="files">Export and import</a>
+      <a href="#admin" data-sec="admin" id="navAdmin" hidden>Users</a>
     </nav>
     <div class="subw"><nav id="subnav" class="sub" aria-label="Pages in this section"></nav></div>
   </div>
 </header>
+<section id="gate" aria-label="Sign in">
+  <div class="gcard">
+    <div class="seg" role="group" aria-label="Kind of sign-in"><button type="button" data-tab="user" aria-pressed="true">User</button><button type="button" data-tab="admin" aria-pressed="false">Admin</button><button type="button" data-tab="guest" aria-pressed="false">Guest</button></div>
+    <h2 id="gTitle">Checking sign-in&hellip;</h2><p id="gHint" class="muted"></p>
+    <form id="gForm"><label>Email<input id="gEmail" type="email" autocomplete="username" required></label><label>Password<input id="gPass" type="password" autocomplete="current-password" required></label>
+      <label class="ck"><input id="gKeep" type="checkbox"> Keep me signed in on this device</label>
+      <button class="pri" id="gGo">Sign in</button><button type="button" class="ghost" id="gForgot">Forgot password</button><button type="button" id="gGoogle" hidden>Sign in with Google</button></form>
+    <div id="gGuest" hidden><p>See the timetables, search, and try changes without a login. Nothing you change is saved.</p><button type="button" class="pri" id="gEnter">Continue as guest</button></div>
+    <p id="gMsg" role="alert"></p>
+  </div>
+</section>
 <div class="bar">
   <div class="wrap">
     <button class="pri" id="bGen" type="button">Generate timetable</button>
@@ -226,7 +250,7 @@ kbd{font:inherit;font-size:12px;font-weight:500;color:var(--mute);margin-left:6p
       <div><h2>Plan</h2><ul><li><a href="#allocation">Subject allocation</a></li><li><a href="#workload">Staff workload</a></li><li><a href="#check">Clash check</a></li></ul></div>
       <div><h2>Data</h2><ul><li><a href="#files">Export and import</a></li><li><a href="#semester">Semester and bell</a></li><li><a href="#people">Staff list</a></li></ul></div>
     </div>
-    <div class="fend"><span id="fTerm">Even semester 2026-27</span><span>Your work is saved in this browser. Export a project file to back it up.</span></div>
+    <div class="fend"><span id="fTerm">Even semester 2026-27</span><span id="fSave">Your work is saved in this browser. Export a project file to back it up.</span></div>
   </div>
 </footer>
 <dialog id="dlg"><div class="dh" id="dlgH"></div><div class="db" id="dlgB"></div><div class="df" id="dlgF"></div></dialog>
@@ -241,6 +265,7 @@ kbd{font:inherit;font-size:12px;font-weight:500;color:var(--mute);margin-left:6p
 <script src="exporters.js"></script>
 <script src="seed.js"></script>
 <script src="ktu.js"></script>
+<script src="accounts.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
