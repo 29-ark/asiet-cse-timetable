@@ -51,7 +51,7 @@
       if (A.me.active) ref.update({ lastSeen: now() }).catch(e => console.warn('last seen not saved', e.code));
       return A.me;
     },
-    async list() { const q = await db.collection('profiles').get(); return q.docs.map(d => clean(d.id, d.data())).sort((a, b) => a.name.localeCompare(b.name)); },
+    async list() { const q = await db.collection('profiles').get(); return q.docs.map(d => clean(d.id, d.data({ serverTimestamps: 'estimate' }))).sort((a, b) => a.name.localeCompare(b.name)); },
     // a second Firebase app makes the login, so the admin stays signed in
     async create({ name, email, password, role }) {
       const app = firebase.apps.find(a => a.name === 'creator') || firebase.initializeApp(cfg, 'creator'); const au = app.auth();
