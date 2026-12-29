@@ -1,4 +1,4 @@
-/* ASIET CSE Timetable Generator - Excel (ExcelJS) and PDF (jsPDF + AutoTable) builders, and Excel import.
+/* Time Table Generator ASIET - Excel (ExcelJS) and PDF (jsPDF + AutoTable) builders, and Excel import.
    Works in the browser (window.TTExport) and in Node (module.exports). Libraries are passed in. */
 (function (root) {
   'use strict';
@@ -294,7 +294,7 @@
 
   function stamp() { const d = new Date(); const z = n => String(n).padStart(2, '0'); return `${z(d.getDate())}-${z(d.getMonth() + 1)}-${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}`; }
 
-  function newWb(ExcelJS, data) { const wb = new ExcelJS.Workbook(); wb.creator = 'ASIET CSE Timetable Generator'; wb.created = new Date(); return wb; }
+  function newWb(ExcelJS, data) { const wb = new ExcelJS.Workbook(); wb.creator = 'Time Table Generator ASIET'; wb.created = new Date(); return wb; }
 
   async function classWorkbook(ExcelJS, data, placements, classIds) {
     const wb = newWb(ExcelJS, data); const used = new Set();

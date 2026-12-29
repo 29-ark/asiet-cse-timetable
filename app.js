@@ -1,4 +1,4 @@
-/* ASIET CSE Timetable Generator - user interface */
+/* Time Table Generator ASIET - user interface */
 {
   const T = window.TTCore, X = window.TTExport;
   const KEY = 'asiet-cse-tt-v2', KEY_OLD = 'asiet-cse-tt-v1';
@@ -166,7 +166,7 @@
     p.className = 'pill' + (n ? ' bad' : '');
     p.textContent = n ? `${n} problem${n === 1 ? '' : 's'} to fix` : 'No clashes';
     $('bUndo').disabled = !hist.length; $('bRedo').disabled = !fut.length;
-    const M = S.data.meta; $('sub').textContent = `${S.name} \u00b7 ${M.college || ''}`; $('fDept').textContent = M.dept || ''; $('fCol').textContent = M.college || ''; $('fTerm').textContent = S.name;
+    const M = S.data.meta; $('sub').textContent = `${S.name} \u00b7 ${M.college || ''}`; $('hDept').textContent = M.dept || ''; $('fDept').textContent = (M.dept || '').replace(/^Department of /i, ''); $('fCol').textContent = M.college || ''; $('fTerm').textContent = S.name;
   }
 
   // ---------------- routing ----------------

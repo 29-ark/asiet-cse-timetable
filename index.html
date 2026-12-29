@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ASIET CSE timetable generator</title>
+<title>Time Table Generator ASIET</title>
 <meta name="description" content="Builds clash-free class, staff and lab timetables for a KTU computer science department.">
 <meta name="theme-color" content="#0b1f3f">
 <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
@@ -27,22 +27,26 @@ button.small{min-height:34px;padding:4px 10px;font-size:14px}
 button:disabled{opacity:.45;cursor:not-allowed}
 select,input,textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px;font-size:16px}
 label{font-size:14px;color:var(--mute)}
-header,footer{background:var(--brand);color:var(--onBrand)}
+header{background:var(--bg);color:var(--ink);border-bottom:1px solid var(--line)}
+footer,.navs{background:var(--brand);color:var(--onBrand)}
 .wrap{max-width:1360px;margin:0 auto;padding:0 16px}
-.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:18px 0 14px}
-.top h1{font-size:clamp(24px,2.6vw,32px);line-height:1.05;margin:0;font-weight:700;letter-spacing:-.01em}
-.top p{margin:4px 0 0;color:#c9d3e4;font-size:15px}
-.brand{display:flex;align-items:center;gap:14px;color:inherit;text-decoration:none}.brand img{flex:none;width:52px;height:52px}
+.top{display:flex;gap:12px 24px;align-items:center;justify-content:space-between;padding:20px 0}
+.top h1{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:clamp(25px,2.7vw,34px);line-height:1.1;margin:0;font-weight:700;letter-spacing:-.015em}
+.plate{background:#0b1f3f;color:#ffc72c;border-radius:6px;padding:.22em .5em;font-size:.62em;line-height:1.1;letter-spacing:.06em}
+@supports (color:light-dark(#000,#fff)){.plate{background:light-dark(#0b1f3f,#1d3560)}}
+.top p{margin:6px 0 0;color:var(--mute);font-size:15px;line-height:1.35}.top #hDept{color:var(--ink);font-weight:600;font-size:16px}.top #hDept+p{margin-top:1px}
+.brand{display:flex;align-items:center;gap:18px;color:inherit;text-decoration:none}.brand img{flex:none;width:76px;height:76px;border-radius:14px}
+@media(prefers-color-scheme:dark){.top .brand img{box-shadow:0 0 0 1px #ffffff3d}}
 body{display:flex;flex-direction:column;min-height:100vh}main{flex:1}
 footer .wrap{padding-block:36px 20px}
 .fgrid{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:28px}
-.fgrid .brand{align-items:flex-start}.fgrid .brand img{width:44px;height:44px}
-.fgrid b{display:block;font-size:17px;line-height:1.25}.fgrid p{margin:6px 0 0;color:#c9d3e4;font-size:14px;max-width:38ch}
+.fgrid .brand{align-items:flex-start}.fgrid .brand img{width:52px;height:52px;border-radius:10px;box-shadow:0 0 0 1px #ffffff4d}
+.fgrid b{display:block;font-size:24px;line-height:1.15;letter-spacing:-.01em;text-wrap:balance}.fgrid p{margin:8px 0 0;color:#c9d3e4;font-size:15px;max-width:40ch}
 .fgrid h2{font-size:15px;margin:0 0 6px}.fgrid ul{list-style:none;margin:0;padding:0}
 .fgrid li a{display:inline-block;padding:5px 0;color:#c9d3e4;text-decoration:none;font-size:15px}.fgrid li a:hover{color:#fff;text-decoration:underline}
 .fend{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 24px;margin-top:28px;padding-top:16px;border-top:1px solid #ffffff2e;color:#c9d3e4;font-size:13px}
 @media(max-width:760px){.fgrid{grid-template-columns:1fr 1fr}.fgrid>:first-child{grid-column:1/-1}.fgrid li a{padding:9px 0}}
-.pill{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:8px 14px;font-weight:700;font-size:15px;background:var(--okBg);color:var(--ok)}
+.pill{display:inline-flex;flex:none;white-space:nowrap;align-items:center;gap:8px;border-radius:999px;padding:8px 14px;font-weight:700;font-size:15px;background:var(--okBg);color:var(--ok)}
 .pill.bad{background:var(--badBg);color:var(--bad)}
 nav{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
 nav a{flex:none;color:inherit;text-decoration:none;padding:12px 14px;font-weight:600;border-bottom:4px solid transparent;font-size:15px}
@@ -173,7 +177,7 @@ kbd{font:inherit;font-size:12px;font-weight:500;color:var(--mute);margin-left:6p
 @media(min-width:601px){.bar{position:sticky;top:0;z-index:20}}
 @media(max-width:600px){
 .toast{bottom:auto;top:12px;width:max-content}
-.top{flex-wrap:nowrap;padding:12px 0 6px}.top h1{font-size:19px}.brand{gap:10px}.top .brand img{width:42px;height:42px}.top p{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top{gap:10px;padding:12px 0}.top h1{font-size:19px;gap:4px 8px}.brand{gap:12px}.top .brand img{width:48px;height:48px;border-radius:9px}.top p{font-size:13px}.top #hDept{display:none}.top #sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px}.fgrid b{font-size:21px}
 .pill{flex:none;font-size:13px;padding:6px 10px}nav a{padding:10px 11px}
 .bar button{padding:6px 11px;font-size:14px}.bar kbd{display:none}
 .chips.line{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding-inline:16px}.chips.line .chip{flex:none;min-height:44px}
@@ -183,13 +187,13 @@ kbd{font:inherit;font-size:12px;font-weight:500;color:var(--mute);margin-left:6p
 @media print{header,footer,.bar,nav,.noprint{display:none!important}}
 /* sign-in */
 body:not(.gated) #gate,body.wait #gate form,[hidden]{display:none!important}
-body.gated :is(nav,.bar,main,#pill,#bAcc,.fgrid>div:not(.brand),.fend){display:none}
+body.gated :is(.navs,.bar,main,#pill,#bAcc,.fgrid>div:not(.brand),.fend){display:none}
 #gate{flex:1;display:grid;place-items:center;padding:36px 16px;background:var(--plane2)}
 .gcard{width:100%;max-width:440px;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:22px}
 .gcard h2{margin:16px 0 4px}.gcard form{display:grid;gap:14px;margin-top:14px}.gcard form label:not(.ck){display:grid;gap:4px}.gcard .pri{width:100%}.gcard .ck{align-items:center}.gcard .ck input{min-height:0;margin:0}
 .gcard p{margin:0 0 10px}#gMsg{margin:14px 0 0}#gMsg:empty,#bAcc:empty{display:none}
 .hr{display:flex;align-items:center;gap:10px}
-#bAcc{background:transparent;color:inherit;border-color:#ffffff66;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#bAcc:hover{background:#ffffff1f}
+#bAcc{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:600px){.hr{flex-direction:column;align-items:flex-end;gap:6px;flex:none}#bAcc{min-height:36px;padding:4px 10px;font-size:13px;max-width:120px}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -201,12 +205,15 @@ body.gated :is(nav,.bar,main,#pill,#bAcc,.fgrid>div:not(.brand),.fend){display:n
   <div class="wrap">
     <div class="top">
       <a class="brand" href="#home">
-        <img src="assets/logo.svg" alt="" width="52" height="52">
-        <div><h1>CSE Timetable Generator</h1>
-        <p id="sub">Adi Shankara Institute of Engineering and Technology, Kalady &middot; KTU &middot; Even semester 2026-27</p></div>
+        <img src="assets/logo.svg" alt="" width="76" height="76">
+        <div><h1>Time Table Generator <span class="plate">ASIET</span></h1>
+        <p id="hDept">Department of Computer Science and Engineering</p>
+        <p id="sub">Even semester 2026-27 &middot; Adi Shankara Institute of Engineering and Technology, Kalady</p></div>
       </a>
       <div class="hr"><span id="pill" class="pill" role="status" aria-live="polite">Loading&hellip;</span><button type="button" id="bAcc" aria-haspopup="dialog"></button></div>
     </div>
+  </div>
+  <div class="navs"><div class="wrap">
     <nav id="nav" aria-label="Sections">
       <a href="#home" data-sec="home">Home</a>
       <a href="#semester" data-sec="setup">Set up</a>
@@ -217,7 +224,7 @@ body.gated :is(nav,.bar,main,#pill,#bAcc,.fgrid>div:not(.brand),.fend){display:n
       <a href="#admin" data-sec="admin" id="navAdmin" hidden>Users</a>
     </nav>
     <div class="subw"><nav id="subnav" class="sub" aria-label="Pages in this section"></nav></div>
-  </div>
+  </div></div>
 </header>
 <section id="gate" aria-label="Sign in">
   <div class="gcard">
@@ -245,12 +252,12 @@ body.gated :is(nav,.bar,main,#pill,#bAcc,.fgrid>div:not(.brand),.fend){display:n
 <footer>
   <div class="wrap">
     <div class="fgrid">
-      <div class="brand"><img src="assets/logo.svg" alt="" width="44" height="44"><div><b>CSE Timetable Generator</b><p id="fDept">Department of Computer Science and Engineering</p><p id="fCol">Adi Shankara Institute of Engineering and Technology, Kalady</p></div></div>
+      <div class="brand"><img src="assets/logo.svg" alt="" width="52" height="52"><div><b id="fDept">Computer Science and Engineering</b><p id="fCol">Adi Shankara Institute of Engineering and Technology, Kalady</p></div></div>
       <div><h2>Timetables</h2><ul><li><a href="#class">Class timetable</a></li><li><a href="#staff">Staff timetable</a></li><li><a href="#labs">Lab use</a></li></ul></div>
       <div><h2>Plan</h2><ul><li><a href="#allocation">Subject allocation</a></li><li><a href="#workload">Staff workload</a></li><li><a href="#check">Clash check</a></li></ul></div>
       <div><h2>Data</h2><ul><li><a href="#files">Export and import</a></li><li><a href="#semester">Semester and bell</a></li><li><a href="#people">Staff list</a></li></ul></div>
     </div>
-    <div class="fend"><span id="fTerm">Even semester 2026-27</span><span id="fSave">Your work is saved in this browser. Export a project file to back it up.</span></div>
+    <div class="fend"><span>Time Table Generator ASIET &middot; <span id="fTerm">Even semester 2026-27</span></span><span id="fSave">Your work is saved in this browser. Export a project file to back it up.</span></div>
   </div>
 </footer>
 <dialog id="dlg"><div class="dh" id="dlgH"></div><div class="db" id="dlgB"></div><div class="df" id="dlgF"></div></dialog>

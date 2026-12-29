@@ -1,4 +1,4 @@
-# ASIET CSE timetable generator
+# Time Table Generator ASIET
 
 Staff appear by code only in this public copy.
 
