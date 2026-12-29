@@ -206,6 +206,10 @@
   }
   function go(r) { if (route() === r) render(); else location.hash = '#' + r; }
   window.addEventListener('hashchange', () => { ui.sel = null; ui.selUnit = null; ui.q = ''; render(); try { window.scrollTo(0, 0); } catch (e) { } });
+  // people are added and sign in on other devices, so the Users page reads the list again whenever it is opened or returned to
+  const freshUsers = () => { if (users && isAdmin() && route() === 'admin') loadUsers(); };
+  window.addEventListener('hashchange', freshUsers);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) freshUsers(); });
 
   // ---------------- small form helpers ----------------
   const DAYS3 = () => S.data.settings.days.map(d => d.slice(0, 3));
